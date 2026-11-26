@@ -43,3 +43,16 @@ def classification_metrics(y_true: np.ndarray, y_prob: np.ndarray) -> dict[str, 
         "mcc": float(matthews_corrcoef(y_true, y_pred)),
         "f1": float(f1_score(y_true, y_pred)),
     }
+
+
+def upsert_table_rows(rows: list[dict]) -> None:
+    """Insert/replace rows in results/comparison_table.csv keyed by (model, protocol)."""
+    path = RESULTS / "comparison_table.csv"
+    table = pd.read_csv(path) if path.exists() else pd.DataFrame()
+    new = pd.DataFrame(rows)
+    if len(table) and len(new):
+        key = table["model"].astype(str) + " | " + table["protocol"].astype(str)
+        nkey = new["model"].astype(str) + " | " + new["protocol"].astype(str)
+        table = table[~key.isin(set(nkey))]
+    table = pd.concat([table, new], ignore_index=True)
+    table.to_csv(path, index=False)

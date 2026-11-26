@@ -17,6 +17,7 @@ import json
 
 import numpy as np
 import pandas as pd
+import joblib
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.feature_extraction.text import CountVectorizer
 
@@ -61,6 +62,9 @@ def run_protocol(df, split_col: str, max_per_class: int, tag: str) -> dict:
     )
     print(f"  [{tag}] training RF on {x_train_f.shape[0]:,} x {x_train_f.shape[1]:,} ...")
     rf.fit(x_train_f, y_train)
+
+    RESULTS.joinpath("weights").mkdir(exist_ok=True)
+    joblib.dump(rf, RESULTS / "weights" / f"rf_{tag}.joblib")
 
     out: dict = {"n_train": int(x_train_f.shape[0]),
                  "n_features": int(x_train_f.shape[1])}

@@ -18,6 +18,9 @@ split_chr    : honest protocol.  test = chr7 & chr17 (never seen in training);
 split_random : naive stratified random 80/10/10.  Kept ONLY to quantify how much
                the naive split inflates metrics (the leakage experiment of Phase 4).
 
+split_gene   : gene-held-out split (test = rows of the 20 most frequent gene symbols).
+               Built for future work only — no model is trained on it.
+
 Additionally removes exact-duplicate sequences before splitting (drop both rows
 when labels conflict).  Note: this is the cheap end of de-duplication; near-duplicate
 homology across chromosomes (segmental duplications) is a documented limitation.
@@ -39,6 +42,32 @@ TEST_CHR = ["chr7", "chr17"]
 VAL_FRACTION = 0.10
 TRAIN_FRACTION_RANDOM = 0.80
 SEED = 42
+GENE_TEST_TOP_N = 20
+
+
+def dedup_and_conflicts(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """Drop windows whose sequence carries conflicting labels, then exact duplicates.
+
+    Returns (deduplicated dataframe in original row order, number of conflicting
+    sequences found). Pure function over the given frame — no I/O.
+    """
+    lab_nunique = df.groupby("sequence")["label"].nunique()
+    conflict_seqs = lab_nunique[lab_nunique > 1].index
+    out = df[~df["sequence"].isin(conflict_seqs)].copy()
+    return out.drop_duplicates(subset="sequence").reset_index(drop=True), len(conflict_seqs)
+
+
+def add_gene_split(df: pd.DataFrame, top_n: int = GENE_TEST_TOP_N) -> pd.Series:
+    """split_gene: 'test' for rows of the top-N most frequent gene symbols.
+
+    Rows with an empty gene symbol always stay in 'train' (no gene identity to
+    hold out). Column is built for future work only — no model is trained on it.
+    """
+    genes = df["gene"].fillna("")
+    top = [g for g in genes.value_counts().index if g][:top_n]
+    split = pd.Series("train", index=df.index, dtype=object)
+    split[genes.isin(top)] = "test"
+    return split
 
 
 def stratified_fractions(df: pd.DataFrame, fracs: dict[str, float],
@@ -62,11 +91,8 @@ def main() -> None:
     stats: dict[str, object] = {"n_start": len(df)}
 
     # --- exact-duplicate sequences: drop conflicting-label duplicates entirely ---
-    lab_nunique = df.groupby("sequence")["label"].nunique()
-    conflict_seqs = lab_nunique[lab_nunique > 1].index
-    df = df[~df["sequence"].isin(conflict_seqs)].copy()
-    stats["n_conflict_seq_dropped"] = len(conflict_seqs)
-    df = df.drop_duplicates(subset="sequence").reset_index(drop=True)
+    df, n_conflict = dedup_and_conflicts(df)
+    stats["n_conflict_seq_dropped"] = n_conflict
     stats["n_after_exact_dedup"] = len(df)
 
     # --- honest split: chromosome-held-out test + random validation from the rest ---
@@ -87,6 +113,12 @@ def main() -> None:
         SEED,
     )
 
+    # --- gene-held-out split: column built for future work, nothing trained on it ---
+    df["split_gene"] = add_gene_split(df)
+    gene_counts = df.groupby(["split_gene", "label"]).size().unstack(fill_value=0)
+    stats["gene_split_top_n"] = GENE_TEST_TOP_N
+    stats["gene_split_counts"] = gene_counts.to_dict("index")
+
     counts = {s: df.groupby(["split_" + k, "label"]).size().unstack(fill_value=0)
               .to_dict("index")
               for s, k in [("chr_split", "chr"), ("random_split", "random")]}
@@ -101,11 +133,13 @@ def main() -> None:
     OUT_STATS.write_text(json.dumps(stats, indent=2))
 
     print(f"rows: {len(df):,} -> {OUT_CSV.name}")
-    for sname, key in [("chromosome split", "split_chr"), ("random split", "split_random")]:
+    for sname, key in [("chromosome split", "split_chr"), ("random split", "split_random"),
+                       ("gene split", "split_gene")]:
         print(f"  {sname}:")
         for part in ["train", "val", "test"]:
             sub = df[df[key] == part]["label"].value_counts()
-            print(f"    {part:>5}: pathogenic={sub.get(1, 0):>7,}  benign={sub.get(0, 0):>7,}")
+            if len(sub):
+                print(f"    {part:>5}: pathogenic={sub.get(1, 0):>7,}  benign={sub.get(0, 0):>7,}")
 
 
 if __name__ == "__main__":

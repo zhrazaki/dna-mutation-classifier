@@ -134,6 +134,20 @@ def run(model_name: str, split_tag: str, df, args) -> dict:
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     rng = np.random.default_rng(SEED)
 
+    sched = None
+    if getattr(args, "schedule", "none") == "cosine_warmup":
+        import math
+
+        warmup = 2  # epochs
+
+        def lr_lambda(done: int) -> float:
+            if done < warmup:
+                return (done + 1) / warmup
+            progress = (done - warmup) / max(1, args.epochs - warmup)
+            return 0.5 * (1.0 + math.cos(math.pi * progress))
+
+        sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda)
+
     best_auc, best_state, bad = -1.0, None, 0
     for epoch in range(1, args.epochs + 1):
         model.train()
@@ -157,16 +171,20 @@ def run(model_name: str, split_tag: str, df, args) -> dict:
             if bad >= args.patience:
                 print(f"  early stopping (patience {args.patience})")
                 break
+        if sched is not None:
+            sched.step()
 
     model.load_state_dict(best_state)
+    val_prob = predict(model, x_va, y_va)
+    test_prob = predict(model, x_te, y_te)  # computed once, reused below
     out = {"n_train": int(len(y_tr)), "best_val_auroc": best_auc,
-           "val": classification_metrics(y_va, predict(model, x_va, y_va)),
-           "test": classification_metrics(y_te, predict(model, x_te, y_te))}
+           "val": classification_metrics(y_va, val_prob),
+           "test": classification_metrics(y_te, test_prob)}
 
     RESULTS.joinpath("preds").mkdir(exist_ok=True)
     RESULTS.joinpath("weights").mkdir(exist_ok=True)
     np.savetxt(RESULTS / "preds" / f"{model_name}_{split_tag}.csv",
-               np.column_stack([y_te, predict(model, x_te, y_te)]),
+               np.column_stack([y_te, test_prob]),
                delimiter=",", header="y_true,y_prob", comments="", fmt="%.6f")
     torch.save(best_state, RESULTS / "weights" / f"{model_name}_{split_tag}.pt")
     return out
@@ -181,6 +199,9 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--patience", type=int, default=3)
     ap.add_argument("--max-per-class", type=int, default=30000)
+    ap.add_argument("--schedule", choices=["none", "cosine_warmup"], default="none",
+                    help="optional per-epoch LR schedule (implemented but NOT used "
+                         "for any reported run)")
     args = ap.parse_args()
 
     seed_everything()

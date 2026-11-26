@@ -32,3 +32,24 @@ Status tracker. Checkboxes are updated as phases complete.
 - [x] **Phase 6 — Packaging**
   - [x] Final README with results table & figures
   - [x] Freeze requirements, clean repo
+
+## Changelog
+
+- **2026-11-26 (v2 — review pass, all post-hoc / inference-only):**
+  - Shared-test-set leakage comparison: the naive-split-trained models evaluated on the
+    chr7+chr17 rows. RF reproduced bit-exactly (`max|dprob| = 0`); gap on the shared
+    test set = **+0.174 AUROC** (0.546 → 0.720). Transformer: 0.822 → 0.826 (no gap).
+  - Control baselines: GC-only LR 0.526–0.534 (below the 0.65 confound flag);
+    k-mer LR 0.556–0.573 (RF's weakness is features + memorization capacity).
+  - Metadata-enriched prediction files (`*_with_meta.csv`, row counts + labels verified)
+    and stratified AUROCs: Transformer consistent across chr7/chr17, varies 0.53–0.88
+    across genes (MET at chance).
+  - Validation-tuned thresholds (max-MCC), precision@top-1%, recall@p≥0.5, prevalence
+    added to `results/comparison_table.csv`; calibration + 10-bin ECE = 0.289 for
+    transformer_chr (`results/figures/calibration_transformer.png`).
+  - Residual-leakage audit: random-split test 95.9% within 200 bp of a train variant;
+    chr split 0.0 (asserted); chr-test self-proximity 96.8% → bootstrap CIs optimistic.
+  - Engineering: `requirements.txt` rewritten as UTF-8 (was UTF-16), single
+    test-prediction pass in `train_torch.py`, optional `--schedule` flag (unused),
+    joblib RF weights, `split_gene` column (future work), pytest suite (22 tests),
+    README wording fixed to locus-level classification.

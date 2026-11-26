@@ -1,0 +1,7 @@
+{
+  "window_bp": 200,
+  "chr_test_with_train_within_200bp": 0.0,
+  "random_test_with_train_within_200bp": 0.958642,
+  "chr_test_rows_with_another_test_within_window": 0.968133,
+  "chr_test_n": 150314
+}

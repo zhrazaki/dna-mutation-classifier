@@ -8,3 +8,6 @@ data/processed/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+
+# large RF pickles (torch weights stay committed)
+results/weights/rf_*.joblib
