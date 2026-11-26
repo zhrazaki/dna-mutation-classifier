@@ -21,7 +21,8 @@ families under an evaluation protocol designed to *prevent and quantify* data le
 3. **Strong models attend to the causal position.**
    In-silico mutagenesis puts the Transformer's |Δlogit| peak exactly at the variant
    (offset 0: **0.999** vs 0.046 flank — 22× enrichment). The weak CNN shows no center
-   peak at all: models that fail to generalize do not attend to the causal site.
+   peak at all (center 0.011 < flank 0.060): models that fail to generalize do not
+   attend to the causal site.
 
 ## Results
 
@@ -39,45 +40,88 @@ All metrics on the respective held-out test sets; 95% CIs from 1000 bootstrap re
 Figures: `results/figures/` — `roc_curves.png`, `pr_curves.png`, `leakage_gap.png`,
 `ism_profile_transformer.png`, `ism_profile_cnn.png`, `rf_top_features.png`.
 
-## Dataset
+## Methods
 
-- **Labels:** [NCBI ClinVar](https://www.ncbi.nlm.nih.gov/clinvar/) `variant_summary.txt.gz`
-  (9.36M records), GRCh38 SNVs on chr1–22/X only, strict
-  `Pathogenic / Likely pathogenic` vs `Benign / Likely benign`. VUS, conflicting
-  classifications, and drug-response records are excluded.
-- **Input:** ±100 bp sequence context (201 bp windows) from the UCSC hg38 reference genome.
-- **QC funnel:** 9,355,006 raw → 4,292,184 GRCh38 SNVs → 4,286,146 chr1–22/X →
-  1,542,367 strict labels → reference-base verification (8 build/coordinate mismatches
-  dropped) → **1,542,357 records** (198,159 pathogenic / 1,344,198 benign).
-- **De-duplication:** exact-duplicate windows and label conflicts removed (136,605 dropped).
+### Data
+
+- **Source:** NCBI ClinVar `variant_summary.txt.gz` (tab-delimited aggregate germline
+  classification export), downloaded **2026-11-23** (437 MB; 9,355,006 records).
+- **Reference:** UCSC hg38 (`hg38.fa.gz`, downloaded 2026-11-23), accessed with `pyfaidx`.
+- **Filters (in order):** GRCh38 assembly · `single nucleotide variant` · Start = Stop ·
+  reference/alternate alleles in {A,C,G,T} (from the VCF columns) · chr1–22 & chrX ·
+  strict labels (`Pathogenic`, `Likely pathogenic` → 1; `Benign`, `Likely benign` → 0;
+  anything else — VUS, conflicting, drug response, risk factor — dropped) ·
+  one row per (chrom, pos, ref, alt); positions carrying both labels dropped entirely.
+- **Reference-base QC:** the genome base at each variant position must equal the
+  ClinVar reference allele — 8 build/coordinate mismatches found and dropped.
+- **Windows:** ±100 bp around the variant (201 bp); windows with >10% `N` dropped;
+  edge windows padded with `N`.
+- **Final dataset:** 1,542,357 SNVs (198,159 pathogenic / 1,344,198 benign) →
+  `data/processed/dataset.csv`.
+
+### Splits
+
+| Split | train | val | test |
+|---|---|---|---|
+| **chromosome-held-out** (`split_chr`) | 135,101 P + 994,793 B | 15,011 P + 110,533 B | **chr7 + chr17**: 18,324 P + 131,990 B (150,314) |
+| **random** (`split_random`, leakage experiment only) | 80% | 10% | 10% (140,576) |
+
+Validation is stratified-sampled (10%) from the training chromosomes and used only for
+early stopping / model selection. Exact-duplicate 201-bp windows are removed before
+splitting (136,605 rows); windows with conflicting labels are dropped entirely.
+All sampling uses seed 42. Training sets are then capped at 30,000 per class (seeded)
+for CPU budget; validation and test sets are untouched.
+
+### Features
+
+- **Neural models:** one-hot encoding of the 201-bp window, 4 channels (A/C/G/T);
+  `N` and any non-ACGT character → all-zero vector. Shape per sample: 4 × 201.
+- **Random Forest:** character k-mer counts (k = 3, 4, 5) via `CountVectorizer`
+  (analyzer=char), fit **on the training split only**; ~1,344 features, densified.
+
+### Architectures
+
+- **1D CNN — 77,025 parameters:** Conv1d(4→32, k7, pad3) + ReLU + MaxPool(2) →
+  Conv1d(32→64, k5) + ReLU + MaxPool(2) → Conv1d(64→128, k5) + ReLU + MaxPool(2) →
+  Conv1d(128→64, k3) + ReLU → global max-pool → Dropout(0.3) → Linear(64→1).
+- **Transformer — 243,553 parameters:** Linear(4→96) projection + learned positional
+  embedding (201×96) → 2 × TransformerEncoderLayer(d_model=96, nhead=4,
+  dim_feedforward=384, dropout=0.1, batch_first=True) → mean-pool over positions →
+  Linear(96→1).
+
+### Training
+
+- Loss: `BCEWithLogitsLoss` with `pos_weight = n_benign / n_pathogenic` (class imbalance).
+- Optimizer: AdamW, lr 1e-3, weight decay 1e-4; batch size 256.
+- Early stopping on validation AUROC, patience 3, max 15 epochs; the best-validation
+  state dict is restored and evaluated once on the held-out test set.
+- Every (model, split-protocol) pair is trained with the same recipe and seed 42.
+- Metrics: AUROC, AUPRC, MCC and F1 at the 0.5 threshold; 95% CIs by bootstrap
+  resampling (1,000 draws) of each test set.
+
+### Hardware & runtime
+
+CPU-only: Intel i5-13420H (8 cores / 12 threads), 16 GB RAM, torch 2.15.0+cpu.
+Random Forest ≈ minutes; CNN ≈ 2 min/epoch; Transformer ≈ 55 min/epoch
+(≈ 14 h for the full 15-epoch chromosome run). No GPU was used anywhere.
 
 ## Anti-leakage protocol
 
-1. **Chromosome-held-out split** — test = chr7 & chr17, never seen in training;
-   validation (10%, for early stopping) drawn from the remaining chromosomes.
+1. **Chromosome-held-out split** — test = chr7 & chr17, never seen in training.
 2. **Deduplication** before splitting (identical windows; conflicting labels dropped).
 3. **Leakage quantification** — every model is additionally trained/evaluated on a naive
    stratified random split with identical hyperparameters; the reported gap is the leakage.
-4. Train sets are capped at 30k/class (seeded) for CPU budget; validation/test untouched.
-
-## Models
-
-| Model | Input | Params | Role |
-|---|---|---|---|
-| Random Forest (400 trees) | k-mer counts k = 3–5 (vectorizer fit on train only) | — | Classical baseline |
-| 1D CNN (4×Conv + global max-pool) | one-hot sequence (A/C/G/T; N → zeros) | ~90k | Local motif extraction |
-| Transformer (2 layers, d=96, 4 heads, learned positions) | one-hot sequence | ~180k | Long-range dependencies |
-
-Trained on a **CPU-only laptop** (i5-13420H, 8 cores, 16 GB RAM — no GPU):
-weighted BCE loss for class imbalance, AdamW, early stopping on validation AUROC
-(patience 3, max 15 epochs), fixed seeds throughout.
+4. Vectorizer/vocabularies are fit on training data only; no test statistics leak into
+   preprocessing.
 
 ## Interpretability (`src/interpret.py`)
 
-- **In-silico mutagenesis:** every position mutated to every alternative base;
-  |Δlogit| aggregated per offset (500 stratified test samples per class).
+- **In-silico mutagenesis:** each of the 201 positions mutated to each of the 3
+  alternative bases (the original base is skipped), 500 stratified test samples
+  (250 per class); the per-offset mean |Δlogit| profile is reported.
 - **Saliency:** mean |gradient × input| per position.
-- **RF k-mer importance:** top 25 sequence words of the classical baseline.
+- **RF k-mer importance:** 100-tree Random Forest refit on the same training data;
+  top 25 k-mers by impurity importance.
 
 ## Limitations (honest ones)
 
@@ -89,6 +133,7 @@ weighted BCE loss for class imbalance, AdamW, early stopping on validation AUROC
   eliminate it.
 - No gene/exon/splice annotations are used — deliberately: the question is what raw
   sequence alone supports, and how evaluation protocol changes the answer.
+- Single seed for splits; no repeated-split variance is reported.
 
 ## Repo layout
 
