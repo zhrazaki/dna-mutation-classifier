@@ -33,6 +33,8 @@ the ref>alt change (see Limitations).
 
 ## Results
 
+📊 **Visual companion:** [notebooks/results_summary.ipynb](notebooks/results_summary.ipynb) — an executed, chart-driven summary of every result below.
+
 All metrics on the respective held-out test sets; 95% CIs from 1000 bootstrap resamples.
 `prevalence` = pathogenic fraction of that test set (needed to read AUPRC).
 `random-train / chr-test` rows evaluate the naive-split-trained model on the *same*
