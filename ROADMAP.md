@@ -53,3 +53,5 @@ Status tracker. Checkboxes are updated as phases complete.
     test-prediction pass in `train_torch.py`, optional `--schedule` flag (unused),
     joblib RF weights, `split_gene` column (future work), pytest suite (22 tests),
     README wording fixed to locus-level classification.
+- 2026-11-26 (v2.1): `notebooks/results_summary.ipynb` — executed, chart-driven visual
+  companion (14 charts + styled table), built read-only from `results/` artifacts.
