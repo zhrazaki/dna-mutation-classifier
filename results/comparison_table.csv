@@ -1,0 +1,7 @@
+model,protocol,AUROC,AUROC 95% CI,AUPRC,MCC,F1,n_test
+Random Forest,chromosome-held-out,0.5464,"[0.542, 0.551]",0.1349,0.0311,0.1942,150314
+Random Forest,random (naive),0.6446,"[0.640, 0.650]",0.2521,0.1402,0.2702,140576
+1D CNN,chromosome-held-out,0.5741,"[0.570, 0.578]",0.1481,0.0633,0.2254,150314
+1D CNN,random (naive),0.5849,"[0.580, 0.589]",0.1526,0.0772,0.2333,140576
+Transformer,chromosome-held-out,0.8215,"[0.818, 0.825]",0.4373,0.3327,0.4002,150314
+Transformer,random (naive),0.8191,"[0.816, 0.822]",0.4394,0.3462,0.4209,140576

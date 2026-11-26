@@ -1,0 +1,10 @@
+# Data (large files — rebuilt via src/build_dataset.py)
+data/raw/
+data/external/
+data/processed/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
