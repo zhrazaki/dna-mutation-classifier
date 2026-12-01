@@ -3,27 +3,27 @@ Phase 5 — Interpretability: where does the model look?
 
 Two complementary analyses on the honest (chromosome-held-out) models:
 
-1. In-silico mutagenesis (ISM) on the CNN:
-   for each position j and each alternative base b, replace position j with b and
-   measure the change in the pathogenicity logit. Aggregated |delta| by position
-   gives a "where does the model look" profile. Expected: a sharp peak at the
-   variant center (offset 0) plus smaller structure from local motifs.
+1. In-silico mutagenesis (ISM): for each position j and each alternative base b,
+   replace position j with b and measure the change in the pathogenicity logit.
+   Aggregated |delta| by position gives a "where does the model look" profile.
+   (Caveat: model sensitivity to an input position is NOT evidence of biological
+   causality — see README Limitations.)
 
-2. Saliency (gradient x input) on the CNN:
-   per-position gradient magnitude, averaged over samples.
+2. Saliency (gradient x input): per-position gradient magnitude, averaged over samples.
 
 3. Random Forest k-mer feature importance:
    which sequence words drive the classical baseline (top 25 shown).
    A small RF (100 trees) is retrained here from train_rf helpers.
 
-Writes:
-    results/figures/ism_profile.png
-    results/figures/saliency_profile.png
+Writes (per model, suffixed filenames):
+    results/figures/ism_profile_{model}.png
+    results/figures/saliency_profile_{model}.png
     results/figures/rf_top_features.png
-    results/interpretability.json
+    results/interpretability.json   (schema: {"cnn": {...}, "transformer": {...},
+                                     "rf_top_kmers": {...}})
 
 Usage:
-    python src/interpret.py [--n-samples 500]
+    python src/interpret.py [--model cnn|transformer] [--n-samples 500]
 """
 
 from __future__ import annotations

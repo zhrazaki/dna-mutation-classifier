@@ -1,0 +1,42 @@
+{
+  "policy": {
+    "top_n": 20,
+    "multi_gene_rule": "row goes to test if ANY of its genes is held out",
+    "n_test_rows": 92856,
+    "n_train_rows": 60000,
+    "held_out_genes": [
+      "ADGRV1",
+      "APC",
+      "ATM",
+      "BRCA1",
+      "BRCA2",
+      "COL7A1",
+      "DMD",
+      "DNAH11",
+      "DNAH5",
+      "FBN1",
+      "KMT2D",
+      "NEB",
+      "NF1",
+      "PKHD1",
+      "POLE",
+      "RYR1",
+      "RYR2",
+      "TSC2",
+      "TTN",
+      "USH2A"
+    ]
+  },
+  "rf": {
+    "auroc": 0.5289944724655287,
+    "auprc": 0.17309485514435527,
+    "mcc": 0.024732446981600632,
+    "f1": 0.25189614935822635
+  },
+  "kmer_lr": {
+    "auroc": 0.5359023091546729,
+    "auprc": 0.18011308002787177,
+    "mcc": 0.033773974471114535,
+    "f1": 0.26486513012611845
+  }
+}

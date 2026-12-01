@@ -70,9 +70,17 @@ def load_clinvar() -> pd.DataFrame:
     return df
 
 
-def extract_sequences(df: pd.DataFrame, flank: int, max_n_frac: float) -> tuple[list, dict]:
-    """Fetch ±flank windows; drop records whose ref base mismatches the genome."""
-    genome = Fasta(str(RAW_GENOME))
+def extract_sequences(df: pd.DataFrame, flank: int, max_n_frac: float,
+                      genome: "Fasta | None" = None) -> tuple[list, dict]:
+    """Fetch ±flank windows; drop records whose ref base mismatches the genome.
+
+    Coordinates: ClinVar positions are 1-based; pyfaidx slicing is 0-based
+    half-open, so the window for position `pos` is the half-open interval
+    [pos-1-flank, pos+flank). Windows truncated at a chromosome edge are padded
+    with 'N' to exactly 2*flank+1 characters.
+    """
+    if genome is None:
+        genome = Fasta(str(RAW_GENOME))
     win = 2 * flank + 1
     seqs: list = [None] * len(df)
     n_ref_mismatch = 0
@@ -87,15 +95,21 @@ def extract_sequences(df: pd.DataFrame, flank: int, max_n_frac: float) -> tuple[
             continue
         rec = genome[chrom]
         start0 = max(pos - 1 - flank, 0)
-        end0 = min(pos - 1 + flank + 1, len(rec))
+        end0 = min(pos + flank, len(rec))
         s = str(rec[start0:end0]).upper()
-        # pad windows that hit a chromosome edge
-        left_pad = start0 - max(pos - 1 - flank, 0)
-        right_pad = (pos - 1 + flank + 1) - end0
-        if left_pad > 0 or right_pad > 0:
+        # pad windows truncated at a chromosome edge:
+        # left  = bases missing before the window  = max(0, flank - (pos - 1))
+        # right = bases missing after the window   = max(0, pos + flank - len(rec))
+        left_pad = max(0, flank - (pos - 1))
+        right_pad = max(0, pos + flank - len(rec))
+        if left_pad or right_pad:
             s = "N" * left_pad + s + "N" * right_pad
+        if len(s) != win:  # guard: extraction must yield exactly 2*flank+1 bases
+            raise AssertionError(
+                f"window length {len(s)} != {win} for {chrom}:{pos} "
+                f"(start0={start0}, end0={end0}, left_pad={left_pad}, right_pad={right_pad})")
 
-        center = s[flank]  # the variant base itself
+        center = s[flank]  # the variant base itself (always index `flank`)
         if center != ref:
             n_ref_mismatch += 1
             continue
@@ -167,6 +181,10 @@ def main() -> None:
 
     out = df[["chrom", "pos", "ref", "alt", "label", "GeneSymbol", "sequence"]].rename(
         columns={"GeneSymbol": "gene"})
+    assert (out["sequence"].str.len() == win).all(), (
+        f"window-length guard failed: all windows must be exactly {win} bases")
+    assert (out["chrom"].map(lambda c: c in KEEP_CHROMS)).all(), (
+        "chromosome guard failed: unexpected chromosome in output")
     OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
     out.to_csv(OUT_CSV, index=False)
     OUT_STATS.write_text(json.dumps(stats, indent=2))

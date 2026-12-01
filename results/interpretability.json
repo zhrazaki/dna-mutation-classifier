@@ -1,7 +1,4 @@
 {
-  "ism_peak_offset": -96,
-  "ism_mean_abs_delta_center": 0.010667661190032958,
-  "ism_mean_abs_delta_flank": 0.06029248966266906,
   "rf_top_kmers": {
     "ccc (k=3)": 0.0029686810416918313,
     "cag (k=3)": 0.00292188372342732,

@@ -25,7 +25,6 @@ from __future__ import annotations
 import argparse
 import json
 
-import joblib
 import numpy as np
 import pandas as pd
 import torch
@@ -33,6 +32,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.feature_extraction.text import CountVectorizer
 
 from common import RESULTS, SEED, classification_metrics, load_splits, seed_everything, upsert_table_rows
+from train_rf import save_rf_artifact
 from train_torch import CNN1D, TinyTransformer, one_hot, predict
 
 PROTOCOL_LABEL = "random-train / chr-test"
@@ -57,7 +57,6 @@ def main() -> None:
     print(f"shared chr-test rows: {len(y):,} (prevalence {y.mean():.4f})")
 
     x = one_hot(test["sequence"].tolist())
-    x_t = torch.from_numpy(x)
     preds_dir = RESULTS / "preds"
     preds_dir.mkdir(exist_ok=True)
     wdir = RESULTS / "weights"
@@ -76,8 +75,9 @@ def main() -> None:
         m = classification_metrics(y, prob)
         summary[name] = m
         rows.append({"model": {"cnn": "1D CNN", "transformer": "Transformer"}[name],
-                     "protocol": PROTOCOL_LABEL, **{k: round(v, 4) for k, v in m.items()},
-                     "n_test": len(y)})
+                     "protocol": PROTOCOL_LABEL, "AUROC": round(m["auroc"], 4),
+                     "AUPRC": round(m["auprc"], 4), "MCC": round(m["mcc"], 4),
+                     "F1": round(m["f1"], 4), "n_test": len(y)})
         out = meta.copy()
         out.insert(1, "y_prob", prob.round(6))
         out.to_csv(preds_dir / f"{name}_random_on_chr.csv", index=False)
@@ -102,7 +102,11 @@ def main() -> None:
                                 n_jobs=-1, random_state=SEED)
     print(f"[rf] retraining on {x_train.shape[0]:,} x {x_train.shape[1]:,} ...")
     rf.fit(x_train, train["label"].to_numpy())
-    joblib.dump({"rf": rf, "vectorizer": vec}, wdir / "rf_random.joblib")
+    save_rf_artifact(wdir / "rf_random.joblib", rf, vec, {
+        "protocol": "random", "max_per_class": args.max_per_class,
+        "n_train": int(x_train.shape[0]), "seed": SEED,
+        "retrained_by": "shared_test_eval",
+    })
 
     # sanity check: the retrained model must reproduce the original rf_random preds
     orig = pd.read_csv(RESULTS / "preds" / "rf_random.csv")

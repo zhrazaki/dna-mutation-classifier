@@ -1,12 +1,17 @@
-# dna-mutation-classifier
+# Leakage-Aware Prediction of ClinVar Pathogenicity Labels from Genomic Sequence Context
 
-**Pathogenicity prediction of germline SNVs from raw sequence context — a leakage-aware benchmark of Random Forest, 1D-CNN, and Transformer models on CPU.**
+*(repo: `dna-mutation-classifier`)*
 
-Given only ±100 bp of genomic sequence around a variant, we classify ClinVar germline
-variant **loci** as **Pathogenic** vs **Benign**, and compare three model families under
-an evaluation protocol designed to *prevent and quantify* data leakage. Note the input
-design: windows are the reference-genome sequence, so the model sees the position, not
-the ref>alt change (see Limitations).
+**A leakage-aware benchmark of Random Forest, 1D-CNN, and Transformer models on CPU —
+classifying ClinVar variant *loci* as Pathogenic vs Benign from raw ±100 bp sequence
+context, with the train/test split protocol treated as the main experimental variable.**
+
+Given only ±100 bp of reference-genome sequence around a variant locus, we classify
+ClinVar germline variant loci as **Pathogenic** vs **Benign**, and compare three model
+families under an evaluation protocol designed to *prevent and quantify* data leakage.
+Design caveat, stated up front: the input is the **reference** sequence — the model sees
+*where* a variant sits, not *what* it changes — so this is a locus/context-level
+classifier, **not** a variant-effect predictor and **not** a clinically validated tool.
 
 ## Key findings
 
@@ -21,10 +26,11 @@ the ref>alt change (see Limitations).
 2. **Architecture determines whether sequence alone generalizes.**
    A small 2-layer Transformer reaches **AUROC 0.822 on held-out chromosomes**
    (chr7 + chr17) from raw ±100 bp sequence — vs 0.55–0.57 for k-mer RF and a 1D-CNN.
-   It shows **no leakage gap** on the shared test set (naive-split model: 0.826): it
-   learns sequence grammar that transfers across chromosomes rather than memorizing
-   gene-context signatures. A GC-only logistic regression is near chance (0.526–0.534),
-   arguing against a pure GC/gene-context artifact.
+   It shows **no leakage gap** on the shared test set (naive-split model: 0.826): the
+   patterns it uses transfer across chromosomes. This is an *architectural* capability
+   claim about score transfer, not a claim about learned biological causality. A
+   GC-only logistic regression is near chance (0.526–0.534), arguing against a pure
+   GC/gene-context artifact.
 3. **Strong models attend to the causal position.**
    In-silico mutagenesis puts the Transformer's |Δlogit| peak exactly at the variant
    (offset 0: **0.999** vs 0.046 flank — 22× enrichment). The weak CNN shows no center
@@ -35,7 +41,10 @@ the ref>alt change (see Limitations).
 
 📊 **Visual companion:** [notebooks/results_summary.ipynb](notebooks/results_summary.ipynb) — an executed, chart-driven summary of every result below.
 
-All metrics on the respective held-out test sets; 95% CIs from 1000 bootstrap resamples.
+All metrics on the respective held-out test sets; **95% CIs from a 500-replicate
+cluster-block bootstrap (1 Mb genomic blocks)** — rows inside a block are spatially
+correlated, so blocks are the resampling unit; the row-wise bootstrap is retained as a
+clearly-labelled secondary reference in `final_metrics.json`.
 `prevalence` = pathogenic fraction of that test set (needed to read AUPRC).
 `random-train / chr-test` rows evaluate the naive-split-trained model on the *same*
 chr7+chr17 rows the honest model uses — the apples-to-apples leakage comparison.
@@ -136,8 +145,9 @@ for CPU budget; validation and test sets are untouched.
 - Early stopping on validation AUROC, patience 3, max 15 epochs; the best-validation
   state dict is restored and evaluated once on the held-out test set.
 - Every (model, split-protocol) pair is trained with the same recipe and seed 42.
-- Metrics: AUROC, AUPRC, MCC and F1 at the 0.5 threshold; 95% CIs by bootstrap
-  resampling (1,000 draws) of each test set.
+- Metrics: AUROC, AUPRC, MCC and F1 at the 0.5 threshold; 95% CIs by a
+  **cluster-block bootstrap** (resampling 1 Mb genomic blocks; 500 replicates), with
+  the row-wise bootstrap retained as a labelled secondary reference.
 
 ### Hardware & runtime
 
@@ -177,18 +187,26 @@ Random Forest ≈ minutes; CNN ≈ 2 min/epoch; Transformer ≈ 55 min/epoch
   indistinguishable by design and end up de-duplicated (identical windows → conflicting
   labels dropped). Encoding the alt allele at the centre is the natural extension and
   would require retraining.
+- **Not clinically validated.** This is a research benchmark on a public database;
+  ClinVar labels inherit curator disagreement and **ascertainment bias** (well-studied
+  genes and phenotypes are over-represented, and the class balance reflects ClinVar,
+  not the genome). There is **no independent external validation** (e.g. no held-out
+  disease cohort); classification metrics are not clinical utility.
 - De-duplication removes exact duplicates only; near-duplicate homology across
   chromosomes (segmental duplications) is not clustered out.
 - **Correlated test rows.** 96.8% of chr-test variants have another chr-test variant
-  within 200 bp (see `results/leakage_audit.json`), so test rows are not independent
-  and the bootstrap CIs are optimistic — the true sampling uncertainty is wider.
+  within 200 bp (see `results/leakage_audit.json`), so test rows are not independent;
+  the cluster-block bootstrap accounts for spatial correlation but still quantifies
+  ranking stability, not full population uncertainty.
 - ClinVar labels inherit curator noise; strict label filtering mitigates but does not
   eliminate it.
 - No gene/exon/splice annotations are used — deliberately: the question is what raw
   sequence alone supports, and how evaluation protocol changes the answer.
 - Single seed for splits; no repeated-split variance is reported.
 - Future work: a gene-held-out split column (`split_gene`, test = the 20 most frequent
-  gene symbols) is already built in `splits.csv`; no model has been trained on it.
+  gene symbols) is already built in `splits.csv`; RF/LR gene-held-out numbers are in
+  `results/gene_split/` (see `reports/final_scientific_audit.md`); neural models on the
+  gene split remain untrained (compute).
 
 ## Repo layout
 

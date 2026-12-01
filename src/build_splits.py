@@ -58,15 +58,19 @@ def dedup_and_conflicts(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
 
 
 def add_gene_split(df: pd.DataFrame, top_n: int = GENE_TEST_TOP_N) -> pd.Series:
-    """split_gene: 'test' for rows of the top-N most frequent gene symbols.
+    """split_gene: 'test' for any row touching a held-out (top-N) gene symbol.
 
-    Rows with an empty gene symbol always stay in 'train' (no gene identity to
-    hold out). Column is built for future work only — no model is trained on it.
+    ClinVar lists multiple genes separated by ';' (e.g. 'NOC2L;SAMD11'). A row
+    whose genes include ANY held-out symbol goes to test — the remaining genes of
+    that row are also removed from train — so no held-out gene ever straddles the
+    split. Gene frequency is counted per symbol.
     """
-    genes = df["gene"].fillna("")
-    top = [g for g in genes.value_counts().index if g][:top_n]
+    gene_lists = df["gene"].fillna("").str.split(";")
+    freq = pd.Series([g for lst in gene_lists for g in lst]).value_counts()
+    top = set(freq.index[:top_n])
     split = pd.Series("train", index=df.index, dtype=object)
-    split[genes.isin(top)] = "test"
+    any_in_top = gene_lists.map(lambda lst: any(g in top for g in lst))
+    split[any_in_top] = "test"
     return split
 
 

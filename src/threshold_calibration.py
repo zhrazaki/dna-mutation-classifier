@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import json
 
-import joblib
 import matplotlib
 
 matplotlib.use("Agg")
@@ -40,6 +39,7 @@ from sklearn.feature_extraction.text import CountVectorizer
 from sklearn.metrics import f1_score, matthews_corrcoef, precision_recall_curve
 
 from common import RESULTS, SEED, load_splits, seed_everything
+from train_rf import load_rf_artifact, save_rf_artifact
 from train_torch import CNN1D, TinyTransformer, one_hot, predict
 
 PAIRS = [("rf", "chr"), ("rf", "random"), ("cnn", "chr"), ("cnn", "random"),
@@ -47,14 +47,10 @@ PAIRS = [("rf", "chr"), ("rf", "random"), ("cnn", "chr"), ("cnn", "random"),
 
 
 def load_rf(split_tag: str, df, max_per_class: int):
-    """Load the joblib bundle (model + its vectorizer); retrain identically if absent.
-
-    train_rf drew one RNG integer per protocol in order chr -> random, so the
-    capped-training sample for chr uses the first draw and random the second.
-    """
+    """Load the standardized RF artifact (model + vectorizer); retrain if absent."""
     path = RESULTS / "weights" / f"rf_{split_tag}.joblib"
     if path.exists():
-        blob = joblib.load(path)
+        blob = load_rf_artifact(path)
         return blob["rf"], blob["vectorizer"]
 
     train = df[df[f"split_{split_tag}"] == "train"]
@@ -73,7 +69,8 @@ def load_rf(split_tag: str, df, max_per_class: int):
     print(f"[rf/{split_tag}] retraining for validation predictions ...")
     rf.fit(x_train, train["label"].to_numpy())
     RESULTS.joinpath("weights").mkdir(exist_ok=True)
-    joblib.dump({"rf": rf, "vectorizer": vec}, path)
+    save_rf_artifact(path, rf, vec, {"n_train": int(x_train.shape[0]),
+                                     "retrained_by": "threshold_calibration"})
     return rf, vec
 
 
@@ -139,6 +136,11 @@ def main() -> None:
         grid = np.unique(np.quantile(p_va, np.linspace(0.01, 0.99, args.n_grid)))
         mccs = [matthews_corrcoef(y_va, p_va >= t) for t in grid]
         t_star = float(grid[int(np.argmax(mccs))])
+
+        val_file = preds_dir / f"{model_name}_{split_tag}_val.csv"
+        if not val_file.exists():  # reused by calibrate_probs.py (no re-inference)
+            np.savetxt(val_file, np.column_stack([y_va, p_va]), delimiter=",",
+                       header="y_true,y_prob", comments="", fmt="%.6f")
 
         row = {
             "threshold": round(t_star, 4),

@@ -21,7 +21,7 @@ import joblib
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.feature_extraction.text import CountVectorizer
 
-from common import DATA, RESULTS, SEED, classification_metrics, load_splits, seed_everything
+from common import RESULTS, SEED, classification_metrics, load_splits, seed_everything
 
 
 def build_features(train_seqs: list[str], *other_seqs: list[str]):
@@ -30,11 +30,31 @@ def build_features(train_seqs: list[str], *other_seqs: list[str]):
     Vectorizer is fit on TRAIN only (no vocab leakage). Sparse->dense conversion
     makes RandomForest training roughly an order of magnitude faster on CPU.
     60k x ~1.4k float32 fits comfortably in RAM.
+    Returns (x_train, [x_other, ...], vectorizer).
     """
     vec = CountVectorizer(analyzer="char", ngram_range=(3, 5), lowercase=True,
                           dtype=np.float32)
     x_train = vec.fit_transform(train_seqs).toarray()
-    return x_train, [vec.transform(s).toarray() for s in other_seqs]
+    return x_train, [vec.transform(s).toarray() for s in other_seqs], vec
+
+
+RF_SCHEMA_VERSION = 1
+
+
+def save_rf_artifact(path, rf, vec, meta: dict | None = None) -> None:
+    """Standardized RF artifact: schema version + fitted model + vectorizer + meta."""
+    joblib.dump({"schema_version": RF_SCHEMA_VERSION, "rf": rf,
+                 "vectorizer": vec, "meta": meta or {}}, path)
+
+
+def load_rf_artifact(path) -> dict:
+    """Load a standardized RF artifact; reject incomplete/legacy blobs loudly."""
+    blob = joblib.load(path)
+    if not (isinstance(blob, dict) and {"rf", "vectorizer"} <= set(blob)):
+        raise ValueError(
+            f"{path}: not a standardized RF artifact (expected a dict with at least "
+            f"'rf' and 'vectorizer' keys). Regenerate it with train_rf.py.")
+    return blob
 
 
 def run_protocol(df, split_col: str, max_per_class: int, tag: str) -> dict:
@@ -54,7 +74,7 @@ def run_protocol(df, split_col: str, max_per_class: int, tag: str) -> dict:
     x_val, y_val = val["sequence"].tolist(), val["label"].to_numpy()
     x_test, y_test = test["sequence"].tolist(), test["label"].to_numpy()
 
-    x_train_f, (x_val_f, x_test_f) = build_features(x_train, x_val, x_test)
+    x_train_f, (x_val_f, x_test_f), vec = build_features(x_train, x_val, x_test)
 
     rf = RandomForestClassifier(
         n_estimators=400, class_weight="balanced_subsample",
@@ -64,7 +84,11 @@ def run_protocol(df, split_col: str, max_per_class: int, tag: str) -> dict:
     rf.fit(x_train_f, y_train)
 
     RESULTS.joinpath("weights").mkdir(exist_ok=True)
-    joblib.dump(rf, RESULTS / "weights" / f"rf_{tag}.joblib")
+    save_rf_artifact(RESULTS / "weights" / f"rf_{tag}.joblib", rf, vec, {
+        "protocol": tag, "max_per_class": max_per_class,
+        "n_train": int(x_train_f.shape[0]), "n_features": int(x_train_f.shape[1]),
+        "seed": SEED,
+    })
 
     out: dict = {"n_train": int(x_train_f.shape[0]),
                  "n_features": int(x_train_f.shape[1])}
