@@ -2,10 +2,10 @@
 Audit Phase 4.3 — gene-held-out evaluation for the BASELINE models.
 
 The ClinVar GeneSymbol field can list several genes separated by ';'. A row is
-assigned to the gene-test split only if ALL of its genes belong to the held-out
-top-N most frequent symbols; every gene therefore stays entirely on one side of
-the split (asserted below). Gene-disjoint does NOT imply genomic independence —
-intergenic/nearby regions and segmental duplications still correlate.
+assigned to the gene-test split if ANY of its genes belongs to the held-out top-N
+most frequent symbols — the row's other genes leave train too, so no held-out gene
+ever straddles the split (asserted below). Gene-disjoint does NOT imply genomic
+independence — intergenic/nearby regions and segmental duplications still correlate.
 
 Scope: Random Forest and k-mer LR only. The neural models are NOT retrained on
 this split (CPU budget; documented as incomplete in the reports).
@@ -39,7 +39,9 @@ def gene_lists(df: pd.DataFrame) -> pd.Series:
 
 
 def top_genes(df: pd.DataFrame, top_n: int) -> set:
-    freq = pd.Series([g for lst in gene_lists(df) for g in lst]).value_counts()
+    # exclude the empty string so gene-less rows cannot enter the held-out set
+    symbols = [g for lst in gene_lists(df) for g in lst if g]
+    freq = pd.Series(symbols).value_counts()
     return set(freq.index[:top_n])
 
 

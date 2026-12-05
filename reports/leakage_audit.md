@@ -39,7 +39,7 @@ Date: 2026-11-30 · Source of numbers: `results/leakage_audit.json`,
   duplications, paralogous genes on different chromosomes) is not clustered out.
 - **Correlated test rows.** With 96.8% of chr-test variants having another chr-test
   variant within 200 bp, the test set is not a set of independent samples; the reported
-  bootstrap CIs (row-wise and cluster-block) quantify ranking stability, not the full
+  bootstrap CIs (cluster-block) quantify ranking stability, not the full
   population uncertainty.
 - **Label noise and ascertainment bias are untouched** by any split strategy: ClinVar
   pathogenicity labels inherit curator disagreement, and well-studied genes are

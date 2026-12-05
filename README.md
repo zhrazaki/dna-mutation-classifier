@@ -43,8 +43,9 @@ classifier, **not** a variant-effect predictor and **not** a clinically validate
 
 All metrics on the respective held-out test sets; **95% CIs from a 500-replicate
 cluster-block bootstrap (1 Mb genomic blocks)** — rows inside a block are spatially
-correlated, so blocks are the resampling unit; the row-wise bootstrap is retained as a
-clearly-labelled secondary reference in `final_metrics.json`.
+correlated, so blocks are the resampling unit. A row-wise bootstrap exists as an
+optional secondary reference (`evaluate.py --rowwise`, off by default) and is
+therefore **not** present in the current `final_metrics.json`.
 `prevalence` = pathogenic fraction of that test set (needed to read AUPRC).
 `random-train / chr-test` rows evaluate the naive-split-trained model on the *same*
 chr7+chr17 rows the honest model uses — the apples-to-apples leakage comparison.
@@ -146,8 +147,9 @@ for CPU budget; validation and test sets are untouched.
   state dict is restored and evaluated once on the held-out test set.
 - Every (model, split-protocol) pair is trained with the same recipe and seed 42.
 - Metrics: AUROC, AUPRC, MCC and F1 at the 0.5 threshold; 95% CIs by a
-  **cluster-block bootstrap** (resampling 1 Mb genomic blocks; 500 replicates), with
-  the row-wise bootstrap retained as a labelled secondary reference.
+  **cluster-block bootstrap** (resampling 1 Mb genomic blocks; 500 replicates). A
+  row-wise bootstrap variant exists behind `evaluate.py --rowwise` (optional, off by
+  default).
 
 ### Hardware & runtime
 

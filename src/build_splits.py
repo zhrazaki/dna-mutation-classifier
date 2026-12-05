@@ -66,7 +66,9 @@ def add_gene_split(df: pd.DataFrame, top_n: int = GENE_TEST_TOP_N) -> pd.Series:
     split. Gene frequency is counted per symbol.
     """
     gene_lists = df["gene"].fillna("").str.split(";")
-    freq = pd.Series([g for lst in gene_lists for g in lst]).value_counts()
+    # exclude the empty string: gene-less rows must not create a "" "symbol"
+    # that could enter the held-out top-N set
+    freq = pd.Series([g for lst in gene_lists for g in lst if g]).value_counts()
     top = set(freq.index[:top_n])
     split = pd.Series("train", index=df.index, dtype=object)
     any_in_top = gene_lists.map(lambda lst: any(g in top for g in lst))

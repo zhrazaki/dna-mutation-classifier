@@ -158,7 +158,7 @@ def main() -> None:
                 "n_test": len(data[(model, protocol)][0]),
             })
     upsert_table_rows(rows)
-    print(table.to_string(index=False))
+    print(pd.DataFrame(rows).to_string(index=False))
 
     # ---- leakage gap -------------------------------------------------------
     figdir = RESULTS / "figures"
