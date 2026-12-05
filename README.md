@@ -1,6 +1,9 @@
-# Leakage-Aware Prediction of ClinVar Pathogenicity Labels from Genomic Sequence Context
+# DNA Mutation Classifier — Leakage-Aware Pathogenicity Prediction from Raw Sequence
 
-*(repo: `dna-mutation-classifier`)*
+[![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.15_CPU-8B5CF6?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?style=flat-square&logo=scikitlearn&logoColor=white)](https://scikit-learn.org)
+[![Data](https://img.shields.io/badge/Data-ClinVar%20·%20hg38-6D28D9?style=flat-square)](https://www.ncbi.nlm.nih.gov/clinvar/)
 
 **A leakage-aware benchmark of Random Forest, 1D-CNN, and Transformer models on CPU —
 classifying ClinVar variant *loci* as Pathogenic vs Benign from raw ±100 bp sequence
@@ -13,61 +16,79 @@ Design caveat, stated up front: the input is the **reference** sequence — the 
 *where* a variant sits, not *what* it changes — so this is a locus/context-level
 classifier, **not** a variant-effect predictor and **not** a clinically validated tool.
 
-## Key findings
+> 📓 **Visual companion:** [`notebooks/results_summary.ipynb`](notebooks/results_summary.ipynb) —
+> an executed, chart-driven summary of every result in this README.
 
-1. **Random splits inflate performance — and the inflation is model-dependent.**
-   With a naive random 80/10/10 split the Random Forest reports **+0.10 AUROC**
-   (0.546 → 0.645) over its honest chromosome-held-out score. Evaluated on the *same*
-   chr7+chr17 rows, the naive-split RF scores **0.720 vs 0.546 (+0.174)** — the gap
-   persists purely from the training set containing the test chromosomes and their
-   near-duplicates. A leakage-aware evaluation is not optional detail — it changes the
-   conclusion. A linear model on the *same* k-mer features shows only a +0.02 gap:
-   the RF's inflation requires tree capacity to memorize, not just leakage exposure.
-2. **Architecture determines whether sequence alone generalizes.**
-   A small 2-layer Transformer reaches **AUROC 0.822 on held-out chromosomes**
-   (chr7 + chr17) from raw ±100 bp sequence — vs 0.55–0.57 for k-mer RF and a 1D-CNN.
-   It shows **no leakage gap** on the shared test set (naive-split model: 0.826): the
-   patterns it uses transfer across chromosomes. This is an *architectural* capability
-   claim about score transfer, not a claim about learned biological causality. A
-   GC-only logistic regression is near chance (0.526–0.534), arguing against a pure
-   GC/gene-context artifact.
-3. **Strong models attend to the causal position.**
-   In-silico mutagenesis puts the Transformer's |Δlogit| peak exactly at the variant
-   (offset 0: **0.999** vs 0.046 flank — 22× enrichment). The weak CNN shows no center
-   peak at all (center 0.011 < flank 0.060): models that fail to generalize do not
-   attend to the causal site.
+---
 
-## Results
+## 🏆 What This Project Achieved
 
-📊 **Visual companion:** [notebooks/results_summary.ipynb](notebooks/results_summary.ipynb) — an executed, chart-driven summary of every result below.
+### 1. It proved that naive splits inflate performance — and that the inflation is model-dependent
+
+With a naive random 80/10/10 split the Random Forest reports **+0.10 AUROC**
+(0.546 → 0.645) over its honest chromosome-held-out score. Evaluated on the *same*
+chr7+chr17 rows, the naive-split RF scores **0.720 vs 0.546 (+0.174)** — the gap
+persists purely from the training set containing the test chromosomes and their
+near-duplicates. A linear model on the *same* k-mer features shows only a +0.02 gap:
+the RF's inflation requires tree capacity to memorize, not just leakage exposure.
+
+![Leakage gap](results/figures/leakage_gap.png)
+
+### 2. It showed that architecture — not just data — decides whether raw sequence generalizes
+
+A small 2-layer Transformer (243K parameters) reaches **AUROC 0.822 on held-out
+chromosomes** (chr7 + chr17) from raw ±100 bp sequence — vs 0.55–0.57 for k-mer RF
+and a 1D-CNN. It shows **no leakage gap** on the shared test set (naive-split model:
+0.826): the patterns it uses transfer across chromosomes. A GC-only logistic
+regression is near chance (0.526–0.534), arguing against a pure GC/gene-context
+artifact.
+
+![ROC curves](results/figures/roc_curves.png)
+
+### 3. It demonstrated that strong models attend to the causal position
+
+In-silico mutagenesis puts the Transformer's |Δlogit| peak exactly at the variant
+(offset 0: **0.999** vs 0.046 flank — **22× enrichment**). The weak CNN shows no
+center peak at all (center 0.011 < flank 0.060): models that fail to generalize do
+not attend to the causal site.
+
+| Transformer (generalizes) | CNN (does not) |
+|---|---|
+| ![Transformer ISM](results/figures/ism_profile_transformer.png) | ![CNN ISM](results/figures/ism_profile_cnn.png) |
+
+---
+
+## 📊 Results
 
 All metrics on the respective held-out test sets; **95% CIs from a 500-replicate
 cluster-block bootstrap (1 Mb genomic blocks)** — rows inside a block are spatially
 correlated, so blocks are the resampling unit. A row-wise bootstrap exists as an
-optional secondary reference (`evaluate.py --rowwise`, off by default) and is
-therefore **not** present in the current `final_metrics.json`.
+optional secondary reference (`evaluate.py --rowwise`, off by default) and is therefore
+**not** present in the current `final_metrics.json`.
 `prevalence` = pathogenic fraction of that test set (needed to read AUPRC).
 `random-train / chr-test` rows evaluate the naive-split-trained model on the *same*
 chr7+chr17 rows the honest model uses — the apples-to-apples leakage comparison.
 
-| Model | Protocol | AUROC [95% CI] | AUPRC | MCC@0.5 | F1@0.5 | prev. | p@top-1% | rec@p≥0.5 |
+| Model | Protocol | AUROC [95% CI] | AUPRC | MCC@0.5 | F1@0.5 | prev. | p@top-1% | rec@p≤0.5 |
 |---|---|---|---|---|---|---|---|---|
-| Random Forest | chromosome-held-out | 0.546 [0.542–0.551] | 0.135 | 0.031 | 0.194 | 0.122 | 0.124 | 0.000 |
-| Random Forest | random (naive) | 0.645 [0.640–0.650] | 0.252 | 0.140 | 0.270 | 0.120 | 0.532 | 0.081 |
+| Random Forest | chromosome-held-out | 0.546 [0.542-0.551] | 0.135 | 0.031 | 0.194 | 0.122 | 0.124 | 0.000 |
+| Random Forest | random (naive) | 0.645 [0.640-0.650] | 0.252 | 0.140 | 0.270 | 0.120 | 0.532 | 0.081 |
 | Random Forest | random-train / chr-test | **0.720** | 0.385 | 0.211 | 0.317 | 0.122 | 0.743 | 0.337 |
-| 1D CNN | chromosome-held-out | 0.574 [0.570–0.578] | 0.148 | 0.063 | 0.225 | 0.122 | 0.170 | 0.000 |
-| 1D CNN | random (naive) | 0.585 [0.580–0.589] | 0.153 | 0.082 | 0.233 | 0.120 | 0.213 | 0.000 |
+| 1D CNN | chromosome-held-out | 0.574 [0.570-0.578] | 0.148 | 0.063 | 0.225 | 0.122 | 0.170 | 0.000 |
+| 1D CNN | random (naive) | 0.585 [0.580-0.589] | 0.153 | 0.082 | 0.233 | 0.120 | 0.213 | 0.000 |
 | 1D CNN | random-train / chr-test | 0.586 | 0.155 | 0.077 | 0.235 | 0.122 | 0.210 | 0.000 |
-| **Transformer** | **chromosome-held-out** | **0.822 [0.818–0.825]** | **0.437** | **0.333** | **0.400** | 0.122 | **0.737** | 0.363 |
-| Transformer | random (naive) | 0.819 [0.816–0.822] | 0.439 | 0.346 | 0.421 | 0.120 | 0.772 | 0.365 |
+| **Transformer** | **chromosome-held-out** | **0.822 [0.818-0.825]** | **0.437** | **0.333** | **0.400** | 0.122 | **0.737** | 0.363 |
+| Transformer | random (naive) | 0.819 [0.816-0.822] | 0.439 | 0.346 | 0.421 | 0.120 | 0.772 | 0.365 |
 | Transformer | random-train / chr-test | 0.826 | 0.453 | 0.362 | 0.435 | 0.122 | 0.794 | 0.387 |
-| GC-only LR | chromosome-held-out | 0.526 | 0.129 | 0† | 0† | 0.122 | 0.082 | 0.000 |
-| GC-only LR | random (naive) | 0.534 | 0.127 | 0† | 0† | 0.120 | 0.080 | 0.000 |
-| k-mer LR | chromosome-held-out | 0.556 | 0.142 | 0.050† | 0.220† | 0.122 | 0.166 | 0.000 |
-| k-mer LR | random (naive) | 0.573 | 0.149 | 0.066† | 0.227† | 0.120 | 0.196 | 0.000 |
+| GC-only LR | chromosome-held-out | 0.526 | 0.129 | 0+ | 0+ | 0.122 | 0.082 | 0.000 |
+| GC-only LR | random (naive) | 0.534 | 0.127 | 0+ | 0+ | 0.120 | 0.080 | 0.000 |
+| k-mer LR | chromosome-held-out | 0.556 | 0.142 | 0.050+ | 0.220+ | 0.122 | 0.166 | 0.000 |
+| k-mer LR | random (naive) | 0.573 | 0.149 | 0.066+ | 0.227+ | 0.120 | 0.196 | 0.000 |
 
-† LR probabilities are prevalence-calibrated, so MCC/F1 at the 0.5 threshold are ≈0;
++ LR probabilities are prevalence-calibrated, so MCC/F1 at the 0.5 threshold are ≈0;
 AUROC is the comparable column for these controls.
+
+![Precision-recall curves](results/figures/pr_curves.png)
 
 **Thresholds tuned on validation (max-MCC).** The 0.5 threshold is the wrong operating
 point for a 12%-prevalence problem. With validation-tuned thresholds: Transformer chr
@@ -75,32 +96,31 @@ t*=0.776 → test MCC 0.374, F1 0.455 (vs 0.333/0.400 at 0.5); RF random t*=0.59
 0.204. The RF chromosome model has *no* useful threshold (MCC@t* ≈ 0) — consistent with
 its near-chance AUROC. Full numbers: `results/threshold_metrics.json`.
 
-**Calibration (`results/figures/calibration_transformer.png`).** Transformer_chr
-probabilities are strongly over-confident (10-bin ECE = 0.289) — expected from the
-class-weighted loss on a balanced training subsample vs 12% test prevalence. Ranking
-metrics are unaffected; use the val-tuned threshold for decisions.
+**Calibration.** Transformer_chr probabilities are strongly over-confident (10-bin
+ECE = 0.289) — expected from the class-weighted loss on a balanced training subsample
+vs 12% test prevalence. Ranking metrics are unaffected; use the val-tuned threshold
+for decisions. Random Forest probabilities are severely miscalibrated (ECE 0.346)
+and Platt scaling repairs them to ECE 0.019.
 
-**Stratified performance (`results/stratified_analysis.json`).** The Transformer is
-consistent across the two test chromosomes (chr7 0.820 / chr17 0.823) and improves on
-GC-higher windows (Q1 0.804 → Q4 0.862), but varies widely across genes: 0.74–0.88 for
-nine of the top-10 most frequent genes, yet 0.53 (chance) for MET (n=1,546). Per-gene
+![Calibration](results/figures/calibration_transformer.png)
+
+**Stratified performance.** The Transformer is consistent across the two test
+chromosomes (chr7 0.820 / chr17 0.823) and improves on GC-higher windows
+(Q1 0.804 → Q4 0.862), but varies widely across genes: 0.74–0.88 for nine of the
+top-10 most frequent genes, yet 0.53 (chance) for MET (n=1,546). Per-gene
 heterogeneity is large and worth investigating before clinical reading of the AUROC.
 
-Figures: `results/figures/` — `roc_curves.png`, `pr_curves.png`, `leakage_gap.png`,
-`ism_profile_transformer.png`, `ism_profile_cnn.png`, `rf_top_features.png`,
-`calibration_transformer.png`.
-
-## Methods
+## 🧪 Methods
 
 ### Data
 
 - **Source:** NCBI ClinVar `variant_summary.txt.gz` (tab-delimited aggregate germline
   classification export), downloaded **2026-11-23** (437 MB; 9,355,006 records).
 - **Reference:** UCSC hg38 (`hg38.fa.gz`, downloaded 2026-11-23), accessed with `pyfaidx`.
-- **Filters (in order):** GRCh38 assembly · `single nucleotide variant` · Start = Stop ·
-  reference/alternate alleles in {A,C,G,T} (from the VCF columns) · chr1–22 & chrX ·
+- **Filters (in order):** GRCh38 assembly → `single nucleotide variant` → Start = Stop →
+  reference/alternate alleles in {A,C,G,T} (from the VCF columns) → chr1-22 & chrX →
   strict labels (`Pathogenic`, `Likely pathogenic` → 1; `Benign`, `Likely benign` → 0;
-  anything else — VUS, conflicting, drug response, risk factor — dropped) ·
+  anything else — VUS, conflicting, drug response, risk factor — dropped) →
   one row per (chrom, pos, ref, alt); positions carrying both labels dropped entirely.
 - **Reference-base QC:** the genome base at each variant position must equal the
   ClinVar reference allele — 8 build/coordinate mismatches found and dropped.
@@ -157,7 +177,9 @@ CPU-only: Intel i5-13420H (8 cores / 12 threads), 16 GB RAM, torch 2.15.0+cpu.
 Random Forest ≈ minutes; CNN ≈ 2 min/epoch; Transformer ≈ 55 min/epoch
 (≈ 14 h for the full 15-epoch chromosome run). No GPU was used anywhere.
 
-## Anti-leakage protocol
+---
+
+## 🛡️ Anti-Leakage Protocol
 
 1. **Chromosome-held-out split** — test = chr7 & chr17, never seen in training.
 2. **Deduplication** before splitting (identical windows; conflicting labels dropped).
@@ -170,7 +192,9 @@ Random Forest ≈ minutes; CNN ≈ 2 min/epoch; Transformer ≈ 55 min/epoch
 4. Vectorizer/vocabularies are fit on training data only; no test statistics leak into
    preprocessing.
 
-## Interpretability (`src/interpret.py`)
+---
+
+## 🔎 Interpretability
 
 - **In-silico mutagenesis:** each of the 201 positions mutated to each of the 3
   alternative bases (the original base is skipped), 500 stratified test samples
@@ -179,7 +203,11 @@ Random Forest ≈ minutes; CNN ≈ 2 min/epoch; Transformer ≈ 55 min/epoch
 - **RF k-mer importance:** 100-tree Random Forest refit on the same training data;
   top 25 k-mers by impurity importance.
 
-## Limitations (honest ones)
+![RF top features](results/figures/rf_top_features.png)
+
+---
+
+## ⚠️ Limitations (honest ones)
 
 - The Transformer hit the 15-epoch cap while still improving — its ceiling is higher
   (left as future work, not claimed here).
@@ -210,9 +238,11 @@ Random Forest ≈ minutes; CNN ≈ 2 min/epoch; Transformer ≈ 55 min/epoch
   `results/gene_split/` (see `reports/final_scientific_audit.md`); neural models on the
   gene split remain untrained (compute).
 
-## Repo layout
+---
 
-```
+## 📁 Repo Layout
+
+```text
 data/raw           raw ClinVar download             [not committed]
 data/external      reference genome (hg38)          [not committed]
 data/processed     built dataset + split tables     [not committed]
@@ -221,7 +251,7 @@ results/           metrics, comparison table, predictions, model weights
 results/figures/   plots
 ```
 
-## Reproduce
+## 🔁 Reproduce
 
 ```bash
 uv venv .venv --python 3.14
@@ -259,6 +289,6 @@ uv pip install -p .venv -r requirements.txt
 .venv\Scripts\python -m pytest tests -q
 ```
 
-## Roadmap
+## 🗺️ Roadmap
 
 See [ROADMAP.md](ROADMAP.md) for the phase-by-phase process log.
