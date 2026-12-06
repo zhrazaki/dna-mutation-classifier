@@ -4,6 +4,7 @@
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.15_CPU-8B5CF6?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?style=flat-square&logo=scikitlearn&logoColor=white)](https://scikit-learn.org)
 [![Data](https://img.shields.io/badge/Data-ClinVar%20·%20hg38-6D28D9?style=flat-square)](https://www.ncbi.nlm.nih.gov/clinvar/)
+[![License](https://img.shields.io/badge/License-MIT-4F46E5?style=flat-square)](LICENSE)
 
 **A leakage-aware benchmark of Random Forest, 1D-CNN, and Transformer models on CPU —
 classifying ClinVar variant *loci* as Pathogenic vs Benign from raw ±100 bp sequence
